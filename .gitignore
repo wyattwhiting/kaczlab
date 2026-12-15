@@ -9,3 +9,6 @@ third_party/
 
 # demo renders
 *.mp4
+
+# local copy of the paper (on arXiv: 2612.13652)
+/*.pdf
