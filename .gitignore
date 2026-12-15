@@ -1,0 +1,11 @@
+# build output
+obj/
+kaczlab
+kaczlab.run
+
+# fetched by build.sh
+third_party/
+.zig/
+
+# demo renders
+*.mp4
