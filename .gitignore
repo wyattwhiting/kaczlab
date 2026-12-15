@@ -12,3 +12,6 @@ third_party/
 
 # local copy of the paper (on arXiv: 2612.13652)
 /*.pdf
+
+# Claude Code notes (local only)
+CLAUDE.md
