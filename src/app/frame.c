@@ -28,6 +28,7 @@ static void render(void)
     draw_header(&st);
     if (show.graphs) draw_graphs();
     if (interactive) { draw_controls(); draw_tooltip(); draw_menu(); }
+    if (A.demo) demo_draw_cursor();
 }
 
 /* ------------------------------------------------------------------ frame */

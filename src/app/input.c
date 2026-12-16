@@ -19,6 +19,27 @@ static int pan_panel = -1;
 
 void input_hook_mouse(void) { prev_mb = glfwSetMouseButtonCallback((GLFWwindow *)GetWindowHandle(), mb_cb); }
 
+/* Scripted input (--demo): while set, handle_input reads this instead of the real devices, so a
+   recorded tour drives exactly the same code paths as a person would. */
+static bool vin_on;
+static VirtualInput vin;
+static int vin_key, vin_char;
+
+void input_virtual(const VirtualInput *v)
+{
+    vin_on = v != NULL;
+    if (v) vin = *v;
+    vin_key = vin_char = 0;
+}
+
+static int in_key_pressed(void) { return vin_on ? (vin_key < vin.nkeys ? vin.keys[vin_key++] : 0) : GetKeyPressed(); }
+static int in_char_pressed(void) { return vin_on ? (vin_char < vin.nchars ? vin.chars[vin_char++] : 0) : GetCharPressed(); }
+static bool in_key_down(int k) { return vin_on ? false : IsKeyDown(k); }
+static int in_key_repeat(int k) { return vin_on ? 0 : IsKeyPressedRepeat(k); }
+static bool in_mouse_pressed(void) { return vin_on ? vin.click : IsMouseButtonPressed(MOUSE_BUTTON_LEFT); }
+static bool in_mouse_down(void) { return vin_on ? vin.down : IsMouseButtonDown(MOUSE_BUTTON_LEFT); }
+static float in_wheel(void) { return vin_on ? vin.wheel : GetMouseWheelMove(); }
+
 /* ------------------------------------------------------------------ input */
 static void toggle(int id)
 {
@@ -64,7 +85,7 @@ static void click_button(int b)
     }
 }
 
-static int key(int k) { return k >= 0 && k < 512 && kp[k] ? kp[k] : IsKeyPressedRepeat(k); }
+static int key(int k) { return k >= 0 && k < 512 && kp[k] ? kp[k] : in_key_repeat(k); }
 static bool keyp(int k) { return k >= 0 && k < 512 && kp[k]; }
 
 static Panel *panel_at(Vector2 p, int *idx)
@@ -87,21 +108,24 @@ void handle_input(void)
 {
     mouse_prev = mouse;
     memset(kp, 0, sizeof kp);
-    for (int c; (c = GetKeyPressed()) != 0;) if (c > 0 && c < 512) kp[c]++;
-    bool click = clicks > 0 || IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    for (int c; (c = in_key_pressed()) != 0;) if (c > 0 && c < 512) kp[c]++;
+    bool click = clicks > 0 || in_mouse_pressed();
     clicks = 0;
-    Vector2 m = GetMousePosition();
-    mouse = (Vector2){ (m.x - g_off.x) / g_scale, (m.y - g_off.y) / g_scale };
-    float wheel = GetMouseWheelMove();
-    bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+    if (vin_on) mouse = vin.mouse;                  /* already on the reference canvas */
+    else {
+        Vector2 m = GetMousePosition();
+        mouse = (Vector2){ (m.x - g_off.x) / g_scale, (m.y - g_off.y) / g_scale };
+    }
+    float wheel = in_wheel();
+    bool shift = in_key_down(KEY_LEFT_SHIFT) || in_key_down(KEY_RIGHT_SHIFT);
     if (jerr > 0) jerr -= frame_dt;
-    if (keyp(KEY_F11) || (keyp(KEY_ENTER) && (IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT)))) {
+    if (keyp(KEY_F11) || (keyp(KEY_ENTER) && (in_key_down(KEY_LEFT_ALT) || in_key_down(KEY_RIGHT_ALT)))) {
         ToggleBorderlessWindowed();
         return;
     }
     /* the "jump n steps" field takes the keyboard while it has focus */
     if (jfocus) {
-        for (int ch; (ch = GetCharPressed()) > 0;) {
+        for (int ch; (ch = in_char_pressed()) > 0;) {
             if (ch < 128 && strchr("0123456789.eE+-", ch)) {
                 if (jfresh) { jbuf[0] = 0; jfresh = false; }
                 size_t n = strlen(jbuf);
@@ -118,7 +142,7 @@ void handle_input(void)
         if (click && !hover(brect[B_FIELD]) && !hover(brect[B_GO])) jfocus = false;
         else if (click && hover(brect[B_GO])) { field_go(); return; }
         if (jfocus) return;
-    } else while (GetCharPressed() > 0) {}
+    } else while (in_char_pressed() > 0) {}
     if (menu_open) {
         hover_row = -1;
         bool moved = mouse.x != mouse_prev.x || mouse.y != mouse_prev.y;
@@ -158,7 +182,7 @@ void handle_input(void)
             panel_at(mouse, &drag_panel);           /* 3-D: turn; 2-D: pan */
         }
     }
-    if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) { slider_drag = false; drag_panel = -1; }
+    if (!in_mouse_down()) { slider_drag = false; drag_panel = -1; }
     if (slider_drag) {
         float f = clampf((mouse.x - slider_r.x) / slider_r.width, 0, 1);
         speed_idx = (int)lroundf(f * (NSPEEDS - 1));
@@ -175,11 +199,11 @@ void handle_input(void)
     }
     /* space: a tap plays or pauses; held with the cursor in a sub-plot, moving the mouse pans it */
     if (keyp(KEY_SPACE)) {
-        if (!IsKeyDown(KEY_SPACE)) toggle_play();
+        if (!in_key_down(KEY_SPACE)) toggle_play();
         else { space_down = true; space_panned = false; panel_at(mouse, &pan_panel); }
     }
     if (space_down) {
-        if (IsKeyDown(KEY_SPACE)) {
+        if (in_key_down(KEY_SPACE)) {
             float dx = mouse.x - mouse_prev.x, dy = mouse.y - mouse_prev.y;
             if (pan_panel >= 0 && (dx != 0 || dy != 0)) { panel_user_pan(panel_by(pan_panel), dx, dy); space_panned = true; }
         } else {

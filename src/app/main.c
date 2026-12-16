@@ -20,7 +20,10 @@ static void usage(void)
            "  --no-graphs, --no-labels, --fullscreen, --size WxH\n"
            "movie\n"
            "  --save FILE.mp4      render a movie instead of interacting (needs ffmpeg)\n"
-           "  --duration S (30)    --fps N (30)    --size WxH (1920x1080)\n\n"
+           "  --duration S (30)    --fps N (30)    --size WxH (1920x1080)\n"
+           "  --show-controls      draw the control bar in the movie too\n"
+           "  --demo               render a ~40 s scripted tour instead (with --save; a cursor drives the\n"
+           "                       controls on two problems)\n\n"
            "keys: space play/pause, right/left step +-1, shift+right/left +-10, pgup/pgdn +-100,\n"
            "      j jump n steps (type 4.2e4, Enter), up/down speed, r reset, n new problem, p problem menu,\n"
            "      f start 0/far, 1 RK, 2 TARK, h all hyperplanes, g graphs, l labels, a rotate, F11 fullscreen,\n"
@@ -70,12 +73,16 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--no-labels")) A.no_labels = true;
         else if (!strcmp(a, "--fullscreen")) A.fullscreen = true;
         else if (!strcmp(a, "--save")) { NEEDV(); A.save = v; }
-        else if (!strcmp(a, "--duration")) { NEEDV(); A.duration = atof(v); }
+        else if (!strcmp(a, "--duration")) { NEEDV(); A.duration = atof(v); A.duration_set = true; }
+        else if (!strcmp(a, "--show-controls")) A.show_controls = true;
+        else if (!strcmp(a, "--demo")) A.demo = true;
         else if (!strcmp(a, "--fps")) { NEEDV(); A.fps = atoi(v); }
         else if (!strcmp(a, "--size")) { NEEDV(); if (sscanf(v, "%dx%d", &A.W, &A.H) != 2) { fprintf(stderr, "--size WxH\n"); return 2; } }
         else { fprintf(stderr, "unknown option '%s' (try --help)\n", a); return 2; }
 #undef NEEDV
     }
+    if (A.demo && !A.save) { fprintf(stderr, "--demo needs --save FILE.mp4\n"); return 2; }
+    if (A.demo) { A.cs = find_case("two"); A.rk = A.tark = false; A.speed = 1; }   /* the tour's starting point */
     if (A.po.n_set && A.po.n < 2) { fprintf(stderr, "need n >= 2\n"); return 2; }
     if (A.po.n_set && A.po.n > MAXN) { fprintf(stderr, "at most %d unknowns\n", MAXN); return 2; }
     show.rk = A.rk; show.tark = A.tark; show.graphs = !A.no_graphs; show.labels = !A.no_labels;
@@ -88,7 +95,7 @@ int main(int argc, char **argv)
     }
 
     SetTraceLogLevel(LOG_WARNING);
-    interactive = A.save == NULL;
+    interactive = A.save == NULL || A.show_controls || A.demo;
     if (A.save) {
         if (!A.W) { A.W = 1920; A.H = 1080; }
         SetConfigFlags(FLAG_MSAA_4X_HINT);

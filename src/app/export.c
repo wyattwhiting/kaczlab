@@ -13,15 +13,17 @@ static void timeline(int f, int N, int fps)
 int save_movie(void)
 {
     int W = A.W, H = A.H, fps = A.fps, N = (int)lround(A.duration * fps);
+    if (A.demo && !A.duration_set) N = (int)lround(demo_length() * fps);
     char cmd[1024];
     snprintf(cmd, sizeof cmd,
              "ffmpeg -v error -y -f rawvideo -pix_fmt rgba -s %dx%d -r %d -i - -c:v libx264 -pix_fmt yuv420p "
              "-preset veryfast -crf 21 -movflags +faststart '%s'", W, H, fps, A.save);
     FILE *ff = popen(cmd, "w");
     if (!ff) { fprintf(stderr, "Saving a movie needs ffmpeg on PATH.\n"); return 1; }
-    printf("Rendering %d frames (%.0f s at %d fps) ...\n", N, A.duration, fps);
+    printf("Rendering %d frames (%.0f s at %d fps) ...\n", N, (double)N / fps, fps);
     for (int f = 0; f < N; f++) {
-        timeline(f, N, fps);
+        if (A.demo) { layout(); demo_frame((double)f / fps); handle_input(); }   /* the scripted tour */
+        else timeline(f, N, fps);
         tick(1.0 / fps);
         frame();
         rlDrawRenderBatchActive();

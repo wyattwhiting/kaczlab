@@ -27,7 +27,7 @@ typedef struct {
     ProblemOpts po;
     int cs, start_far, fps, W, H;
     double speed, duration;
-    bool rk, tark, no_graphs, no_labels, fullscreen;
+    bool rk, tark, no_graphs, no_labels, fullscreen, show_controls, demo, duration_set;
     long max_steps;
     const char *save;
 } Args;
@@ -109,7 +109,15 @@ Rectangle menu_item_rect(int i);
 void draw_menu(void);
 
 /* input.c */
+typedef struct {                       /* one frame of scripted input (reference-canvas coordinates) */
+    Vector2 mouse;
+    bool click, down;                  /* left button: pressed this frame / held */
+    float wheel;
+    int keys[8], nkeys;
+    int chars[16], nchars;
+} VirtualInput;
 void input_hook_mouse(void);
+void input_virtual(const VirtualInput *v);   /* NULL: back to the real devices */
 void handle_input(void);
 
 /* frame.c */
@@ -119,5 +127,10 @@ void frame(void);
 
 /* export.c */
 int save_movie(void);
+
+/* demo.c: the scripted tour rendered by --demo */
+double demo_length(void);
+void demo_frame(double t);             /* feeds this frame's scripted input to handle_input */
+void demo_draw_cursor(void);
 
 #endif
