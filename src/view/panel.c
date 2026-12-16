@@ -1,5 +1,5 @@
 /* Domain and codomain sub-plots: views that follow the iterate (plus the user's own zoom and
-   pan), decade gridlines fixed to the coordinates, perspective 3-D panels with a cylinder
+   pan), decade gridlines through the exact solution, perspective 3-D panels with a cylinder
    camera, clipping, hyperplanes, and all the vectors, guides and labels. */
 #include "view/panel.h"
 
@@ -456,7 +456,7 @@ static void set_view(Panel *pn, double focus_w, const double *cur)
     pn->S = pn->dim == 2 ? pn->rect.width * 0.5f : pn->rect.width * PERSP_S;
 }
 
-/* Gridlines sit at whole multiples of a power of ten, fixed to the coordinates. A finer decade
+/* Gridlines sit at whole multiples of a power of ten from x* (or b). A finer decade
    fades in only once the current lines are more than a view apart (no longer perceptible). */
 static void grid_update(Panel *pn, double dt)
 {
@@ -473,21 +473,33 @@ static void grid_update(Panel *pn, double dt)
     if (pn->grid_t < 1) pn->grid_t = fmin(1.0, pn->grid_t + dt / GRID_FADE);
 }
 
+/* Gridlines run through the exact solution (x* in the domain, b in the codomain), so they stay put
+   relative to it however the view pans or zooms. In 3-D the walls they are drawn on sit one view
+   radius from that anchor too, not from the moving view centre. */
+static void grid_anchor(const Panel *pn, double *g)
+{
+    if (pn->dom) memcpy(g, pn->xs, 3 * sizeof(double));
+    else cb_of(pn, g);
+}
+
+static double grid_first(double lo, double g, double sp) { return g + ceil((lo - g) / sp) * sp; }
+
 static void grid_level(const Panel *pn, int e, float alpha)
 {
     if (alpha <= 0.01f) return;
-    double sp = pow(10.0, e), r = pn->vr;
+    double sp = pow(10.0, e), r = pn->vr, g[3];
     const double *c = pn->vc;
     if ((2 * r) / sp > 60) return;                       /* far too dense: invisible anyway */
+    grid_anchor(pn, g);
     if (pn->dim == 3) {
         Color col = fade(RGB(0x3c3c3c), alpha);
         double lo[3], hi[3], wall[3];
-        for (int j = 0; j < 3; j++) { lo[j] = c[j] - r; hi[j] = c[j] + r; wall[j] = pn->eye[j] > 0 ? lo[j] : hi[j]; }
+        for (int j = 0; j < 3; j++) { lo[j] = c[j] - r; hi[j] = c[j] + r; wall[j] = pn->eye[j] > 0 ? g[j] - r : g[j] + r; }
         for (int j = 0; j < 3; j++)
             for (int a = 0; a < 3; a++) {
                 if (a == j) continue;
                 int b = 3 - j - a;
-                for (double t = ceil(lo[a] / sp) * sp; t <= hi[a] + 1e-9 * sp; t += sp) {
+                for (double t = grid_first(lo[a], g[a], sp); t <= hi[a] + 1e-9 * sp; t += sp) {
                     double p0[3], p1[3];
                     p0[j] = wall[j]; p0[a] = t; p0[b] = lo[b];
                     memcpy(p1, p0, sizeof p1);
@@ -498,7 +510,7 @@ static void grid_level(const Panel *pn, int e, float alpha)
     } else {
         Color col = fade(RGB(0x3e3e3e), alpha);
         for (int ax = 0; ax < 2; ax++)
-            for (double t = ceil((c[ax] - r) / sp) * sp; t <= c[ax] + r + 1e-9 * sp; t += sp) {
+            for (double t = grid_first(c[ax] - r, g[ax], sp); t <= c[ax] + r + 1e-9 * sp; t += sp) {
                 double p0[3] = { 0, 0, 0 }, p1[3] = { 0, 0, 0 };
                 p0[ax] = p1[ax] = t;
                 p0[1 - ax] = c[1 - ax] - r; p1[1 - ax] = c[1 - ax] + r;
